@@ -180,10 +180,22 @@ set_target_properties(lbugjs
   ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/build")
 if(APPLE)
   target_link_options(lbugjs PRIVATE -undefined dynamic_lookup)
-else()
+elseif(UNIX)
   target_link_options(lbugjs PRIVATE -Wl,--export-dynamic)
 endif()
 target_link_libraries(lbugjs PRIVATE lbug ${NODEJS_LBUG_LINK_DEPS} ${CMAKE_JS_LIB})
+# Windows (MSVC): delay-load node.exe so the same prebuilt binary loads under
+# both Node (node.exe) and Electron (electron.exe). This requires
+# win_delay_load_hook.cc from cmake-js (added via CMAKE_JS_SRC above), which
+# resolves the node.exe imports against the running host process at load time
+# (same approach as node-gyp's win_delay_load_hook).
+if(MSVC)
+  if(NOT CMAKE_JS_SRC)
+    message(WARNING "lbugjs: CMAKE_JS_SRC (win_delay_load_hook.cc) is empty; the Electron delay-load hook will be missing.")
+  endif()
+  target_link_libraries(lbugjs PRIVATE delayimp)
+  target_link_options(lbugjs PRIVATE "/DELAYLOAD:node.exe")
+endif()
 if(LBUG_NODEJS_EXTRA_LINK_LIBS)
   target_link_libraries(lbugjs PRIVATE ${LBUG_NODEJS_EXTRA_LINK_LIBS})
 endif()
