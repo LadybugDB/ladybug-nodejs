@@ -145,6 +145,23 @@ jobs:
           ccache -s
           make GEN=Ninja nodejs && ccache -s
 
+      - name: Verify node.exe delay-load (Windows)
+        if: ${{ matrix.platform == 'win32' }}
+        shell: pwsh
+        working-directory: tools/nodejs_api
+        run: |
+          # The prebuilt binary must delay-load node.exe so it resolves its
+          # Node imports against whichever host process loads it (node.exe or
+          # e.g. Electron's electron.exe). Fail if node.exe is eagerly linked.
+          $imports = dumpbin /DEPENDENTS build/lbugjs.node | Out-String
+          Write-Host $imports
+          if ($imports -notmatch 'delay load dependencies') {
+            throw 'lbugjs.node has no delay-load dependencies; node.exe must be delay-loaded (see LadybugDB/ladybug#1708).'
+          }
+          if ($imports -notmatch 'node\.exe') {
+            throw 'node.exe not found in the delay-load dependencies of lbugjs.node.'
+          }
+
       - name: Install OpenSSL 3 (macOS)
         if: ${{ matrix.mac_env }}
         run: |
