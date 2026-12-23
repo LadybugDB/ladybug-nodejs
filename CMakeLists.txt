@@ -183,7 +183,21 @@ if(APPLE)
 elseif(UNIX)
   target_link_options(lbugjs PRIVATE -Wl,--export-dynamic)
 endif()
-target_link_libraries(lbugjs PRIVATE lbug ${NODEJS_LBUG_LINK_DEPS} ${CMAKE_JS_LIB})
+# On Windows, node.lib also exports OpenSSL symbols. If node.lib appears
+# ahead of the real OpenSSL import libraries, the linker resolves lbug's
+# OpenSSL references against node.exe, so the addon only loads in hosts that
+# re-export OpenSSL (Node) and fails in Electron/Bun. Link the OpenSSL runtime
+# import libraries explicitly before node.lib; this keeps OpenSSL dynamic
+# (users manage their own OpenSSL runtime) and does not require node.exe to
+# supply it.
+set(NODEJS_OPENSSL_LINK_LIBS "")
+if(MSVC)
+  if(NOT TARGET OpenSSL::SSL OR NOT TARGET OpenSSL::Crypto)
+    find_package(OpenSSL 3 REQUIRED)
+  endif()
+  set(NODEJS_OPENSSL_LINK_LIBS OpenSSL::SSL OpenSSL::Crypto)
+endif()
+target_link_libraries(lbugjs PRIVATE lbug ${NODEJS_OPENSSL_LINK_LIBS} ${NODEJS_LBUG_LINK_DEPS} ${CMAKE_JS_LIB})
 # Windows (MSVC): delay-load node.exe so the same prebuilt binary loads under
 # both Node (node.exe) and Electron (electron.exe). This requires
 # win_delay_load_hook.cc from cmake-js (added via CMAKE_JS_SRC above), which
