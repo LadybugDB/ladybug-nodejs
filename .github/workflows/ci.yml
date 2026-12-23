@@ -162,6 +162,32 @@ jobs:
             throw 'node.exe not found in the delay-load dependencies of lbugjs.node.'
           }
 
+          # OpenSSL must come from its own dynamic runtime, not from symbols
+          # exported by node.exe; otherwise the addon fails to load in hosts
+          # that do not export OpenSSL (Bun, Electron).
+          $deps = dumpbin /DEPENDENTS build/lbugjs.node | Out-String
+          Write-Host $deps
+          foreach ($lib in @('libssl-3-', 'libcrypto-3-')) {
+            # Shining Light OpenSSL names the runtime DLLs per architecture
+            # (libssl-3-x64.dll, libssl-3-arm64.dll, ...).
+            $pattern = [regex]::Escape($lib) + '[A-Za-z0-9_-]+\.dll'
+            if ($deps -notmatch $pattern) {
+              throw "lbugjs.node is missing its OpenSSL runtime dependency: ${lib}<arch>.dll"
+            }
+          }
+          $currentModule = $null
+          $opensslFromNode = @()
+          foreach ($line in (dumpbin /IMPORTS build/lbugjs.node)) {
+            if ($line -match '^\s+(\S+\.(dll|exe))\s*$') {
+              $currentModule = $Matches[1]
+            } elseif ($currentModule -ieq 'node.exe' -and $line -match '\b(OPENSSL|SSL|EVP|X509|BIO)_[A-Za-z0-9_]+\b') {
+              $opensslFromNode += $line.Trim()
+            }
+          }
+          if ($opensslFromNode.Count -gt 0) {
+            throw "lbugjs.node imports OpenSSL symbols from node.exe: $($opensslFromNode -join ', ')"
+          }
+
       - name: Install OpenSSL 3 (macOS)
         if: ${{ matrix.mac_env }}
         run: |
