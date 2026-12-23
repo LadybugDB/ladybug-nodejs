@@ -422,9 +422,7 @@ Value Util::TransformNapiValue(Napi::Value napiValue) {
     }
     if (napiValue.IsDate()) {
         auto napiDate = napiValue.As<Napi::Date>();
-        timestamp_t timestamp = Timestamp::fromEpochMilliSeconds(napiDate.ValueOf());
-        auto dateVal = Timestamp::getDate(timestamp);
-        return Value(dateVal);
+        return Value(Timestamp::fromEpochMilliSeconds(napiDate.ValueOf()));
     }
     if (napiValue.IsObject()) {
         auto napiObject = napiValue.As<Napi::Object>();
