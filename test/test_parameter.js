@@ -222,6 +222,57 @@ describe("TIMESTAMP", function () {
     const result = await queryResult.getAll();
     assert.equal(result[0]["COUNT_STAR()"], 7);
   });
+
+  it("should preserve the time component of date parameters", async function () {
+    const preparedStatement = await conn.prepare("RETURN $1 AS at");
+    const millis = 1700000000123;
+    const queryResult = await conn.execute(preparedStatement, {
+      1: new Date(millis),
+    });
+    const result = await queryResult.getAll();
+    assert.equal(result[0]["at"].getTime(), millis);
+  });
+
+  it("should preserve time components in list parameters", async function () {
+    const preparedStatement = await conn.prepare("RETURN $1 AS times");
+    const millis = 1700000000123;
+    const queryResult = await conn.execute(preparedStatement, {
+      1: [new Date(millis)],
+    });
+    const result = await queryResult.getAll();
+    assert.equal(result[0]["times"][0].getTime(), millis);
+  });
+
+  it("should preserve time components in struct parameters", async function () {
+    const preparedStatement = await conn.prepare(
+      "UNWIND $rows AS row RETURN row.at AS at"
+    );
+    const millis = 1700000000123;
+    const queryResult = await conn.execute(preparedStatement, {
+      rows: [{ at: new Date(millis) }],
+    });
+    const result = await queryResult.getAll();
+    assert.equal(result[0]["at"].getTime(), millis);
+  });
+
+  it("should still store a date parameter in a DATE column", async function () {
+    const db = new lbug.Database(":memory:");
+    const connection = new lbug.Connection(db);
+    await connection.query(
+      "CREATE NODE TABLE T(id INT64 PRIMARY KEY, d DATE)"
+    );
+    const preparedStatement = await connection.prepare(
+      "CREATE (:T {id: 1, d: $d})"
+    );
+    await connection.execute(preparedStatement, {
+      d: new Date("2023-11-14T22:13:20.123Z"),
+    });
+    const queryResult = await connection.query(
+      "MATCH (t:T) RETURN t.d AS d"
+    );
+    const result = await queryResult.getAll();
+    assert.equal(result[0]["d"].toISOString(), "2023-11-14T00:00:00.000Z");
+  });
 });
 
 describe("TIMESTAMP_TZ", function () {
